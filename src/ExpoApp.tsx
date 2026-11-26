@@ -1,8 +1,8 @@
 import {
-  AppendSceneAsync,
-  ArcRotateCamera,
   Color3,
+  FreeCamera,
   HemisphericLight,
+  ImportMeshAsync,
   MeshBuilder,
   StandardMaterial,
   Texture,
@@ -26,16 +26,26 @@ const models = [
   "51357380_frn_6697_op",
 ];
 
+type CameraPosition = { x: number; y: number; z: number };
+
 export function ExpoApp() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sceneRef = useRef<Scene | null>(null);
   const [initializationFailed, setInitializationFailed] = useState(false);
+  const [cameraPosition, setCameraPosition] = useState<CameraPosition | null>(
+    null,
+  );
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    return initialize(canvas, sceneRef, () => setInitializationFailed(true));
+    return initialize(
+      canvas,
+      sceneRef,
+      () => setInitializationFailed(true),
+      setCameraPosition,
+    );
   }, []);
 
   return (
@@ -45,6 +55,13 @@ export function ExpoApp() {
         className="canvas"
         hidden={initializationFailed}
       />
+      {!initializationFailed && cameraPosition && (
+        <div className="camera-position" aria-label="カメラの現在座標（m）">
+          <div>X: {cameraPosition.x.toFixed(2)}</div>
+          <div>Y: {cameraPosition.y.toFixed(2)}</div>
+          <div>Z: {cameraPosition.z.toFixed(2)}</div>
+        </div>
+      )}
       {initializationFailed && (
         <div className="webgl-error" role="alert">
           <h2>3D 表示を開始できませんでした</h2>
@@ -66,6 +83,7 @@ const initialize = (
   canvas: HTMLCanvasElement,
   sceneRef: React.RefObject<Scene | null>,
   onEngineError: () => void,
+  onPositionChange: (position: CameraPosition) => void,
 ): (() => void) | undefined => {
   const engine = createEngine(canvas);
   if (!engine) {
@@ -74,15 +92,23 @@ const initialize = (
   }
   const scene = new Scene(engine);
 
-  const camera = new ArcRotateCamera(
-    "Camera",
-    Tools.ToRadians(90),
-    Tools.ToRadians(65),
-    2000,
-    Vector3.Zero(),
-    scene,
-  );
-  camera.attachControl(true);
+  // const camera = new ArcRotateCamera(
+  //   "Camera",
+  //   Tools.ToRadians(90),
+  //   Tools.ToRadians(65),
+  //   2000,
+  //   Vector3.Zero(),
+  //   scene,
+  // );
+  //const camera = new FreeCamera("Camera", new Vector3(100, 15, 20), scene);
+  const camera = new FreeCamera("Camera", new Vector3(0, 2000, -1000), scene);
+  camera.rotation.set(Tools.ToRadians(65), 0, 0);
+  camera.speed = 0.2;
+  const positionTimer = window.setInterval(() => {
+    const { x, y, z } = camera.position;
+    onPositionChange({ x, y, z });
+  }, 100);
+  //camera.attachControl(true);
   new HemisphericLight("light", new Vector3(1, 1, 0), scene);
 
   sceneRef.current = scene;
@@ -134,6 +160,21 @@ const initialize = (
   // Assign the water material
   waterMesh.material = water;
 
+  // 重力設定
+  scene.gravity = new Vector3(0, -0.1, 0);
+
+  // 衝突を有効に
+  scene.collisionsEnabled = true;
+
+  // カメラの衝突＆重力設定
+  camera.checkCollisions = true;
+  camera.applyGravity = false;
+
+  camera.ellipsoid = new Vector3(0.1, 0.7, 0.1);
+  camera.ellipsoidOffset = Vector3.Zero();
+
+  ground.checkCollisions = true;
+
   // render
   engine.runRenderLoop(() => scene.render());
 
@@ -141,9 +182,28 @@ const initialize = (
   observer.observe(canvas);
 
   // plateau読み込み
-  loadModels(scene);
+  //loadModels(scene);
+
+  const startWalking = async () => {
+    await loadModels(scene);
+    if (scene.isDisposed) return;
+
+    // 西ゲートの位置、向きに調整
+    camera.position.set(-480, 11, 480);
+    camera.rotation.set(0, Tools.ToRadians(210), 0);
+
+    // 重力設定
+    scene.gravity.set(0, -0.1, 0);
+    scene.collisionsEnabled = true;
+    camera.checkCollisions = true;
+    camera.applyGravity = true;
+    camera.attachControl(true);
+  };
+
+  void startWalking();
 
   return () => {
+    window.clearInterval(positionTimer);
     observer.disconnect();
     engine.stopRenderLoop();
     scene.dispose();
@@ -181,7 +241,13 @@ const loadModels = async (scene: Scene) => {
   for (const name of models) {
     if (scene.isDisposed) return;
     try {
-      await AppendSceneAsync(`${root}${name}/${name}.glb`, scene);
+      const result = await ImportMeshAsync(`${root}${name}/${name}.glb`, scene);
+      if (scene.isDisposed) return;
+      for (const mesh of result.meshes) {
+        if (mesh.getTotalVertices() > 0) {
+          mesh.checkCollisions = true;
+        }
+      }
     } catch (error) {
       if (scene.isDisposed) return;
       console.error(`PLATEAU読み込み失敗: ${name}`, error);
