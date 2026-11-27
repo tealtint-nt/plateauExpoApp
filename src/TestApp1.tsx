@@ -66,7 +66,7 @@ const initialize = (
     { width: 1800, height: 1800, subdivisions: 32 },
     scene,
   );
-  /*
+
   // マテリアルは表面の見た目、テクスチャは表面に貼る画像を表す。
   const groundMaterial = new StandardMaterial("groundMaterial", scene);
   // BASE_URL を使い、アプリの公開先のパスに合わせて画像を読み込む。
@@ -78,7 +78,6 @@ const initialize = (
   groundTexture.uScale = groundTexture.vScale = 4;
   groundMaterial.diffuseTexture = groundTexture;
   ground.material = groundMaterial;
-*/
 
   // 毎フレーム、シーンを描画する。
   engine.runRenderLoop(() => scene.render());

@@ -53,6 +53,7 @@ export function ExpoApp() {
       <canvas
         ref={canvasRef}
         className="canvas"
+        tabIndex={0}
         hidden={initializationFailed}
       />
       {!initializationFailed && cameraPosition && (
@@ -101,9 +102,10 @@ const initialize = (
   //   scene,
   // );
   //const camera = new FreeCamera("Camera", new Vector3(100, 15, 20), scene);
+  // 上のほうから見下ろすように初期設定
   const camera = new FreeCamera("Camera", new Vector3(0, 2000, -1000), scene);
   camera.rotation.set(Tools.ToRadians(65), 0, 0);
-  camera.speed = 0.2;
+  camera.speed = 0.5;
   const positionTimer = window.setInterval(() => {
     const { x, y, z } = camera.position;
     onPositionChange({ x, y, z });
@@ -198,9 +200,12 @@ const initialize = (
     camera.checkCollisions = true;
     camera.applyGravity = true;
     camera.attachControl(true);
+    canvas.focus({ preventScroll: true });
   };
 
-  void startWalking();
+  startWalking().catch((error) => {
+    console.error("歩行の初期化に失敗しました", error);
+  });
 
   return () => {
     window.clearInterval(positionTimer);
