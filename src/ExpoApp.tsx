@@ -186,26 +186,7 @@ const initialize = (
   // plateau読み込み
   //loadModels(scene);
 
-  const startWalking = async () => {
-    await loadModels(scene);
-    if (scene.isDisposed) return;
-
-    // 西ゲートの位置、向きに調整
-    camera.position.set(-480, 11, 480);
-    camera.rotation.set(0, Tools.ToRadians(210), 0);
-
-    // 重力設定
-    scene.gravity.set(0, -0.1, 0);
-    scene.collisionsEnabled = true;
-    camera.checkCollisions = true;
-    camera.applyGravity = true;
-    camera.attachControl(true);
-    canvas.focus({ preventScroll: true });
-  };
-
-  startWalking().catch((error) => {
-    console.error("歩行の初期化に失敗しました", error);
-  });
+  initializeModels(canvas, scene, camera);
 
   return () => {
     window.clearInterval(positionTimer);
@@ -258,4 +239,37 @@ const loadModels = async (scene: Scene) => {
       console.error(`PLATEAU読み込み失敗: ${name}`, error);
     }
   }
+};
+
+const startWalking = async (
+  canvas: HTMLCanvasElement,
+  scene: Scene,
+  camera: FreeCamera,
+) => {
+  await loadModels(scene);
+  if (scene.isDisposed) return;
+
+  // 西ゲートの位置、向きに調整
+  camera.position.set(-480, 11, 480);
+  camera.rotation.set(0, Tools.ToRadians(210), 0);
+
+  // 重力設定
+  scene.gravity.set(0, -0.1, 0);
+  scene.collisionsEnabled = true;
+  camera.checkCollisions = true;
+  camera.applyGravity = true;
+  camera.attachControl(true);
+  canvas.focus({ preventScroll: true });
+};
+
+// モデルを読み込んでから歩行を開始
+const initializeModels = async (
+  canvas: HTMLCanvasElement,
+  scene: Scene,
+  camera: FreeCamera,
+) => {
+  await loadModels(scene);
+  startWalking(canvas, scene, camera).catch((error) => {
+    console.error("歩行の初期化に失敗しました", error);
+  });
 };

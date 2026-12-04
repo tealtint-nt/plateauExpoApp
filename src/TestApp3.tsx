@@ -1,7 +1,8 @@
 import {
-  ArcRotateCamera,
   Color3,
+  FreeCamera,
   HemisphericLight,
+  ImportMeshAsync,
   MeshBuilder,
   StandardMaterial,
   Texture,
@@ -13,13 +14,28 @@ import { Engine } from "@babylonjs/core/Engines/engine.js";
 import { Scene } from "@babylonjs/core/scene.js";
 import { WaterMaterial } from "@babylonjs/materials/water/waterMaterial";
 import "@babylonjs/loaders/glTF/index.js";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+
+const models = [
+  "513573_dem_6697",
+  "51357370_bldg_6697_op",
+  "51357371_bldg_6697_op",
+  "51357380_bldg_6697_op",
+  "51357381_bldg_6697_op",
+  "51357370_frn_6697_op",
+  "51357380_frn_6697_op",
+];
+
+type CameraPosition = { x: number; y: number; z: number };
 
 // 地面の上に水面を重ね、反射・屈折を表現する Babylon.js のサンプル。
-export function TestApp2() {
+export function TestApp3() {
   // React が描画した canvas と、作成した 3D シーンを保持する。
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sceneRef = useRef<Scene | null>(null);
+  const [cameraPosition, setCameraPosition] = useState<CameraPosition | null>(
+    null,
+  );
 
   useEffect(() => {
     // canvas が画面に追加されてから、3D 描画の準備を始める。
@@ -27,12 +43,19 @@ export function TestApp2() {
     if (!canvas) return;
 
     // 戻り値の関数は、コンポーネントが取り除かれるときに実行される。
-    return initialize(canvas, sceneRef);
+    return initialize(canvas, sceneRef, setCameraPosition);
   }, []);
 
   return (
     <>
       <canvas ref={canvasRef} className="canvas" />
+      {cameraPosition && (
+        <div className="camera-position" aria-label="カメラの現在座標（m）">
+          <div>X: {cameraPosition.x.toFixed(2)}</div>
+          <div>Y: {cameraPosition.y.toFixed(2)}</div>
+          <div>Z: {cameraPosition.z.toFixed(2)}</div>
+        </div>
+      )}
     </>
   );
 }
@@ -41,24 +64,20 @@ export function TestApp2() {
 const initialize = (
   canvas: HTMLCanvasElement,
   sceneRef: React.RefObject<Scene | null>,
+  onPositionChange: (position: CameraPosition) => void,
 ): (() => void) | undefined => {
   // Engine は canvas への描画を担当し、Scene はカメラや地面などを管理する。
   const engine = new Engine(canvas);
   const scene = new Scene(engine);
 
-  // 原点を中心に回転するカメラ。水平角 90 度・縦方向の角度 65 度、距離 2000 に配置する。
-  // カメラが受け取る角度はラジアンなので、度から変換する。
-  const camera = new ArcRotateCamera(
-    "Camera",
-    Tools.ToRadians(90),
-    Tools.ToRadians(65),
-    2000,
-    Vector3.Zero(),
-    scene,
-  );
-  // マウスやタッチでカメラを操作できるようにする。
-  camera.attachControl(true);
-  // 指定した方向からシーン全体を照らす、半球状の光源を追加する。
+  // 上のほうから見下ろすように初期設定
+  const camera = new FreeCamera("Camera", new Vector3(0, 2000, -1000), scene);
+  camera.rotation.set(Tools.ToRadians(65), 0, 0);
+  camera.speed = 0.5;
+  const positionTimer = window.setInterval(() => {
+    const { x, y, z } = camera.position;
+    onPositionChange({ x, y, z });
+  }, 100);
   new HemisphericLight("light", new Vector3(1, 1, 0), scene);
 
   sceneRef.current = scene;
@@ -129,7 +148,10 @@ const initialize = (
   const observer = new ResizeObserver(() => engine.resize());
   observer.observe(canvas);
 
+  initializeModels(canvas, scene, camera);
+
   return () => {
+    window.clearInterval(positionTimer);
     // サイズ監視と描画を止め、シーンと描画エンジンのリソースを解放する。
     observer.disconnect();
     engine.stopRenderLoop();
@@ -140,4 +162,57 @@ const initialize = (
       sceneRef.current = null;
     }
   };
+};
+
+const loadModels = async (scene: Scene) => {
+  const root = `${import.meta.env.BASE_URL}plateau/Expo/`;
+
+  for (const name of models) {
+    if (scene.isDisposed) return;
+    try {
+      const result = await ImportMeshAsync(`${root}${name}/${name}.glb`, scene);
+      if (scene.isDisposed) return;
+      for (const mesh of result.meshes) {
+        if (mesh.getTotalVertices() > 0) {
+          mesh.checkCollisions = true;
+        }
+      }
+    } catch (error) {
+      if (scene.isDisposed) return;
+      console.error(`PLATEAU読み込み失敗: ${name}`, error);
+    }
+  }
+};
+
+const startWalking = async (
+  canvas: HTMLCanvasElement,
+  scene: Scene,
+  camera: FreeCamera,
+) => {
+  await loadModels(scene);
+  if (scene.isDisposed) return;
+
+  // 西ゲートの位置、向きに調整
+  camera.position.set(-480, 11, 480);
+  camera.rotation.set(0, Tools.ToRadians(210), 0);
+
+  // 重力設定
+  scene.gravity.set(0, -0.1, 0);
+  scene.collisionsEnabled = true;
+  camera.checkCollisions = true;
+  camera.applyGravity = true;
+  camera.attachControl(true);
+  canvas.focus({ preventScroll: true });
+};
+
+// モデルを読み込んでから歩行を開始
+const initializeModels = async (
+  canvas: HTMLCanvasElement,
+  scene: Scene,
+  camera: FreeCamera,
+) => {
+  await loadModels(scene);
+  startWalking(canvas, scene, camera).catch((error) => {
+    console.error("歩行の初期化に失敗しました", error);
+  });
 };
