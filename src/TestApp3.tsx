@@ -141,6 +141,23 @@ const initialize = (
   // 作成した平面に水の見た目を適用する。
   waterMesh.material = water;
 
+  // 重力設定
+  scene.gravity = new Vector3(0, -9.8, 0);
+
+  // 衝突を有効に
+  scene.collisionsEnabled = true;
+
+  // カメラの衝突＆重力設定
+  camera.checkCollisions = true;
+  camera.applyGravity = true;
+
+  // カメラの衝突判定用楕円定義
+  camera.ellipsoid = new Vector3(0.1, 0.7, 0.1);
+  camera.ellipsoidOffset = Vector3.Zero();
+
+  // 地面の衝突判定
+  ground.checkCollisions = true;
+
   // 毎フレーム、シーンを描画する。
   engine.runRenderLoop(() => scene.render());
 
@@ -174,6 +191,7 @@ const loadModels = async (scene: Scene) => {
       if (scene.isDisposed) return;
       for (const mesh of result.meshes) {
         if (mesh.getTotalVertices() > 0) {
+          // モデルの衝突判定
           mesh.checkCollisions = true;
         }
       }
@@ -197,11 +215,14 @@ const startWalking = async (
   camera.rotation.set(0, Tools.ToRadians(210), 0);
 
   // 重力設定
-  scene.gravity.set(0, -0.1, 0);
+  scene.gravity.set(0, -9.8, 0);
+  //scene.gravity.set(0, -4, 0);
   scene.collisionsEnabled = true;
   camera.checkCollisions = true;
   camera.applyGravity = true;
+  camera.needMoveForGravity = true;
   camera.attachControl(true);
+
   canvas.focus({ preventScroll: true });
 };
 
