@@ -207,7 +207,6 @@ const startWalking = async (
   scene: Scene,
   camera: FreeCamera,
 ) => {
-  await loadModels(scene);
   if (scene.isDisposed) return;
 
   // 西ゲートの位置、向きに調整
